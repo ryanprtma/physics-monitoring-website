@@ -7,7 +7,7 @@ COMPOSE=(docker compose ${COMPOSE_PROJECT:+-p "$COMPOSE_PROJECT"})
 FIXTURE=/var/www/html/tests/fixtures/open-meteo.json
 fail() { echo "FAIL: $*" >&2; exit 1; }
 sql() {
-  "${COMPOSE[@]}" exec -T db sh -c 'mysql -N -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE" 2>/dev/null' <<<"$1"
+  "${COMPOSE[@]}" exec -T db sh -c 'psql -qAt -F "	" -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<<"$1"
 }
 run_worker() { "${COMPOSE[@]}" exec -T -e OPEN_METEO_FIXTURE="$FIXTURE" worker php worker/run.php "$@"; }
 cleanup() {

@@ -8,8 +8,8 @@ date_default_timezone_set('Asia/Jakarta');
 header("Content-type: application/vnd.ms-excel");
 header("Content-disposition: attachment; filename=Data Sensor suhu $Tanggal.csv");
 //select table to export the data
-$select_table=mysqli_query($koneksi,"SELECT * FROM tbl_suhu");
-$rows = mysqli_fetch_assoc($select_table);
+$select_table = db_query("SELECT * FROM tbl_suhu ORDER BY id ASC");
+$rows = $select_table->fetch();
 
 if ($rows)
 {
@@ -18,6 +18,6 @@ getcsv(array_keys($rows));
 while($rows)
 {
 getcsv($rows);
-$rows = mysqli_fetch_assoc($select_table);
+$rows = $select_table->fetch();
 }
 ?>

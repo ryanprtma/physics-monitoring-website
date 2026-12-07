@@ -10,10 +10,11 @@ if (!function_exists('env')) {
             $file  = __DIR__ . '/env.local.php';
             $local = is_file($file) ? (array) require $file : [];
         }
-        // Alias variabel bawaan layanan MySQL Railway, agar DB_* tidak wajib di-set manual.
+        // Alias variabel standar PostgreSQL (dipakai juga oleh layanan Postgres Railway),
+        // agar DB_* tidak wajib di-set manual.
         $aliases = [
-            'DB_HOST' => 'MYSQLHOST', 'DB_PORT' => 'MYSQLPORT', 'DB_USER' => 'MYSQLUSER',
-            'DB_PASS' => 'MYSQLPASSWORD', 'DB_NAME' => 'MYSQLDATABASE',
+            'DB_HOST' => 'PGHOST', 'DB_PORT' => 'PGPORT', 'DB_USER' => 'PGUSER',
+            'DB_PASS' => 'PGPASSWORD', 'DB_NAME' => 'PGDATABASE',
         ];
         foreach (array_filter([$key, $aliases[$key] ?? null]) as $name) {
             $value = getenv($name);

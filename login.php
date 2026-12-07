@@ -8,10 +8,9 @@ if( isset($_COOKIE['id']) && isset($_COOKIE['key']) )
   $id = $_COOKIE['id'];
   $key = $_COOKIE['key'];
   // ambil username berdasarkan id
-  $result = mysqli_query($koneksi, "SELECT username FROM tbl_user WHERE id = $id");
-  $row = mysqli_fetch_assoc($result);
+  $row = db_row("SELECT username FROM tbl_user WHERE id = ?", [(int) $id]);
   // cek cookie dan username
-  if ( $key === hash('sha256', $row['username']) ) 
+  if ( $row && hash_equals(hash('sha256', $row['username']), (string) $key) ) 
   {
     $_SESSION['login'] = true;
   }
@@ -25,11 +24,10 @@ if( isset($_POST["login"]) )
 {
   $username = $_POST["username"];
   $password = $_POST["password"];
-  $result = mysqli_query($koneksi, "SELECT * FROM tbl_user WHERE username = '$username' ");
-  if( mysqli_num_rows($result) === 1)
+  $row = db_row("SELECT * FROM tbl_user WHERE username = ?", [$username]);
+  if( $row )
   {
     // cek password
-    $row = mysqli_fetch_assoc($result);
     if ( password_verify($password, $row["password"]) )
     {
       // set session

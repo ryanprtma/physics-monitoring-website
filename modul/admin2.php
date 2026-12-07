@@ -11,17 +11,17 @@ if(isset($_POST['bsimpan']))
 {
 // simpan data baru
 // simpan data
-    $simpan = mysqli_query($koneksi, "INSERT INTO tbl_air
-    VALUES (NULL, '$_POST[tanggal]', 
-                '$_POST[jam]',
-                '$_POST[air]')
-            ");
+    try {
+        $simpan = db_exec("INSERT INTO tbl_air (tanggal, waktu, air) VALUES (?, ?, ?) ON CONFLICT (tanggal, waktu) DO UPDATE SET air = EXCLUDED.air",
+            [$_POST['tanggal'], $_POST['jam'], $_POST['air']]);
+    } catch (PDOException $e) {
+        $simpan = 0; // input tidak valid (mis. tanggal kosong)
+    }
 }
-$nilai = mysqli_query($koneksi, "SELECT * FROM tbl_air WHERE id IN (SELECT MAX(id) FROM tbl_air)");
-$variabel = mysqli_fetch_array($nilai);
-$vtanggal = $variabel['tanggal'];
-$vjam = $variabel['waktu'];
-$vair = $variabel['air'];
+$variabel = db_row("SELECT * FROM tbl_air ORDER BY id DESC LIMIT 1");
+$vtanggal = $variabel['tanggal'] ?? '';
+$vjam = $variabel['waktu'] ?? '';
+$vair = $variabel['air'] ?? '';
   ?>
 <!DOCTYPE html>
 <html>
@@ -81,20 +81,19 @@ $vair = $variabel['air'];
 
     <div class="table">
         <?php 
-            $tampil = mysqli_query($koneksi, "SELECT * FROM tbl_air WHERE id IN (SELECT MAX(id) FROM tbl_air)");
-            $data = mysqli_fetch_array($tampil);
+            $data = db_row("SELECT * FROM tbl_air ORDER BY id DESC LIMIT 1");
         ?>
         <div class="dua">Inderalaya, Sumatera Selatan</div>
         <div class="satu">Ketinggian Air Hujan (akumulasi 5 jam)</div>
-        <div class="tiga"><?=$data['air'] ?> cm </div>
+        <div class="tiga"><?= htmlspecialchars((string) ($data['air'] ?? '-')) ?> cm </div>
         <table>
         <?php 
         $jumlahdataperhalaman = 10;
-        $jumlahdata = count(query("SELECT * FROM tbl_air ORDER BY id DESC"));
+        $jumlahdata = (int) db_value("SELECT COUNT(*) FROM tbl_air");
         $jumlahhalaman = ceil($jumlahdata/$jumlahdataperhalaman);
-        $halamanaktif = (isset($_GET['hal2'])) ? $_GET['hal2'] : 1;
+        $halamanaktif = max(1, (int) ($_GET['hal'] ?? 1));
         $awaldata = ($jumlahdataperhalaman * $halamanaktif) - $jumlahdataperhalaman;
-        $show = query("SELECT * FROM tbl_air ORDER BY id DESC LIMIT $awaldata, $jumlahdataperhalaman");
+        $show = db_all(sprintf("SELECT * FROM tbl_air ORDER BY id DESC LIMIT %d OFFSET %d", $jumlahdataperhalaman, $awaldata));
         $i= 1 + $awaldata;
         $jumlahlink = 2;
         if($halamanaktif > $jumlahlink)

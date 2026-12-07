@@ -1,126 +1,99 @@
-# Rencana CI/CD
+# CI/CD — GitHub Actions → Railway
 
-## Gambaran pipeline
+## Arsitektur
 
 ```
-push / PR ──► CI ──────────────────────────────────────────────┐
-              ├─ lint        php -l semua file                  │
-              ├─ secret-scan gitleaks (seluruh history)         │
-              ├─ e2e         docker compose up (app+worker+db)  │
-              │              + smoke-test + worker-test         │
-              │              + migrate.php idempotent           │
-              └─ image       (main saja) build & push ke GHCR   │
-                                                                ▼
-main hijau ──► Deploy
-                ├─ Railway GitHub integration ("Wait for CI")  ◄── direkomendasikan
-                ├─ DEPLOY_TARGET=railway ► railway up (web + worker) via RAILWAY_TOKEN
-                ├─ DEPLOY_TARGET=ftp     ► upload ke shared hosting + tulis config/env.local.php
-                └─ DEPLOY_TARGET=vps     ► ssh ► docker compose -f docker-compose.prod.yml pull && up -d
+Railway project "physics-monitoring" (environment production)
+┌────────────────────────────────────────────────────────────────────┐
+│  web       php:8.3-apache  pre-deploy: php database/migrate.php     │
+│            healthcheck /health.php, domain *.up.railway.app         │
+│  worker    php worker/scheduler.php — Open-Meteo tiap 5 jam         │
+│  postgres  PostgreSQL (PGHOST/PGUSER/... direferensikan ke web,     │
+│            worker lewat private network)                            │
+└────────────────────────────────────────────────────────────────────┘
+Didefinisikan di .railway/railway.ts (Infrastructure as Code).
 ```
 
-File: `.github/workflows/ci.yml`, `.github/workflows/deploy.yml`, `railway.json`, `railway.worker.json`,
-`docker-compose.prod.yml`, `database/migrate.php`.
+Web dan worker dibangun dari `Dockerfile` yang sama; worker hanya mengganti start command.
 
-## Tahap 1 — CI (aktif sekarang)
+## Pipeline (`.github/workflows/ci.yml` + `deploy.yml`)
 
-| Job | Tujuan | Gagal jika |
-|-----|--------|-----------|
-| `lint` | Syntax check PHP 8.3 | ada syntax error |
-| `secret-scan` | Mencegah kredensial ter-commit (gitleaks) | ada secret terdeteksi |
-| `e2e` | Build image, start app + worker + MySQL, schema + seeder, smoke test login demo & semua modul, worker test (fixture Open-Meteo, idempotensi, filter modul), migrasi idempotent | halaman error / data kosong / login gagal / worker gagal |
-| `image` | Publish `ghcr.io/ryanprtma/physics-monitoring-website:{latest,sha}` | build gagal |
+```
+PR ────────► lint ─ secret-scan ─ e2e ─ iac (typecheck + `railway config plan`)
+push main ─► lint ─ secret-scan ─ e2e ─ iac ──► deploy (environment "production")
+                                                 1. npm ci (Railway CLI + SDK IaC, versi di-pin)
+                                                 2. railway config apply --yes      (infra)
+                                                 3. echo $GITHUB_SHA > VERSION
+                                                 4. railway up --service web --ci
+                                                 5. railway up --service worker --ci
+                                                 6. tunggu /health.php melaporkan versi = commit ini
+                                                 7. scripts/smoke-test.sh ke URL production
+```
 
-Tidak perlu konfigurasi tambahan — langsung jalan setelah push.
+| Job | Isi | Gagal jika |
+|-----|-----|-----------|
+| `lint` | `php -l` semua file (PHP 8.3) | syntax error |
+| `secret-scan` | gitleaks atas seluruh history | ada secret ter-commit |
+| `e2e` | docker compose (web + worker + Postgres + seeder), smoke test, worker test (fixture Open-Meteo), health check, migrasi idempotent | halaman error, data kosong, login gagal, worker gagal |
+| `iac` | typecheck `.railway/railway.ts`; di PR menampilkan `railway config plan` | tipe IaC salah |
+| `deploy` | apply IaC, deploy web & worker, verifikasi versi live + smoke test production | build/deploy gagal, versi tidak live dalam 10 menit, smoke test gagal |
 
-**Rekomendasi branch protection untuk `main`:** wajib PR, wajib status `PHP lint`, `Secret scan`,
-`Seeder + smoke test (Docker)` hijau sebelum merge.
+Pengaman:
+- Deploy hanya dari `main` dan hanya setelah semua job hijau; satu deploy berjalan pada satu waktu.
+- `railway config apply` tanpa `--confirm-destructive`: perubahan yang menghapus resource (mis. database)
+  menggagalkan deploy alih-alih menghapus data.
+- Migrasi berjalan sebagai pre-deploy command; kalau gagal, versi lama tetap melayani.
+- Bila `RAILWAY_TOKEN` belum di-set, job deploy dilewati dengan peringatan (CI tetap hijau).
 
-## Tahap 2 — CD (non-aktif sampai dikonfigurasi)
+## Setup sekali
 
-Workflow `Deploy` hanya jalan bila repository variable `DEPLOY_TARGET` di-set.
-Buat environment **production** di *Settings → Environments* (tambahkan *required reviewers* bila
-ingin approval manual sebelum deploy).
+Prasyarat: akun Railway, Node ≥ 22.
 
-### Opsi R — Railway (direkomendasikan untuk demo)
+```bash
+npm ci
+npx railway login
+./scripts/railway-bootstrap.sh
+```
 
-Arsitektur: 3 service dalam satu project Railway — **web** (Apache + PHP), **worker** (scheduler 5 jam),
-**MySQL** (template database Railway). Web dan worker di-build dari `Dockerfile` yang sama.
+Script bootstrap membuat project, menerapkan IaC (Postgres, web, worker), deploy pertama (database kosong →
+schema + seeder demo), lalu membuat domain publik untuk `web`.
 
-| Kebutuhan | Penanganan di repo |
-|-----------|--------------------|
-| Railway memberi `$PORT` | `docker/entrypoint.sh` mengubah port Apache |
-| Variabel MySQL Railway (`MYSQLHOST`, …) | `config/env.php` membaca alias `MYSQL*` bila `DB_*` kosong |
-| Tidak ada `docker-entrypoint-initdb.d` | `preDeployCommand: php database/migrate.php` di `railway.json` |
-| MySQL Railway memakai UTC | seeder memakai `SET time_zone = '+07:00'`; PHP diset `Asia/Jakarta` |
-| Worker sebagai proses terpisah | `railway.worker.json` → `php worker/scheduler.php`, restart `ALWAYS`, berhenti rapi saat SIGTERM |
+Lalu aktifkan CD di GitHub (*Settings → Secrets and variables → Actions*):
 
-Langkah setup (sekali, via dashboard Railway):
+| Jenis | Nama | Nilai |
+|-------|------|-------|
+| Secret | `RAILWAY_TOKEN` | Project Token dari Railway (*Project Settings → Tokens*, environment `production`) |
+| Variable | `RAILWAY_PUBLIC_URL` | `https://<domain web>.up.railway.app` (output bootstrap) |
 
-1. **New Project → Deploy from GitHub repo** → pilih repo ini, beri nama service `web`
-   (`railway.json` di root otomatis dipakai).
-2. **+ New → Database → MySQL**.
-3. Di service `web` → *Variables*, tambahkan reference variables:
-   ```
-   MYSQLHOST=${{MySQL.MYSQLHOST}}
-   MYSQLPORT=${{MySQL.MYSQLPORT}}
-   MYSQLUSER=${{MySQL.MYSQLUSER}}
-   MYSQLPASSWORD=${{MySQL.MYSQLPASSWORD}}
-   MYSQLDATABASE=${{MySQL.MYSQLDATABASE}}
-   DEMO_MODE=true
-   ```
-4. *Settings → Networking → Generate Domain* untuk URL publik.
-5. **+ New → GitHub repo** (repo yang sama) → nama `worker` → *Settings → Config-as-code* path
-   `/railway.worker.json` → *Variables*: lima variabel `MYSQL*` yang sama (`DEMO_MODE` tidak perlu).
-6. Di kedua service: *Settings → Source* → aktifkan **Wait for CI** agar deploy hanya terjadi setelah
-   workflow CI di `main` hijau.
+Opsional: di *Settings → Environments → production* tambahkan *required reviewers* untuk approval manual
+sebelum deploy, dan branch protection `main` yang mewajibkan job CI hijau.
 
-Deploy pertama menjalankan `migrate.php`: tabel dibuat dan data demo di-seed karena database masih kosong;
-deploy berikutnya hanya memastikan schema tanpa menghapus data worker.
+## Operasional
 
-Alternatif tanpa GitHub integration: matikan auto-deploy di Railway, buat *Project Token*, lalu set repository
-variable `DEPLOY_TARGET=railway` (opsional `RAILWAY_WEB_SERVICE`, `RAILWAY_WORKER_SERVICE`) dan secret
-`RAILWAY_TOKEN`; workflow `Deploy` menjalankan `railway up` untuk kedua service setelah CI hijau.
-Jangan aktifkan keduanya sekaligus agar tidak deploy dua kali.
+| Kebutuhan | Cara |
+|-----------|------|
+| Lihat log | `npx railway logs --service web` / `--service worker` |
+| Status & data terbaru | `curl $RAILWAY_PUBLIC_URL/health.php` |
+| Deploy ulang manual | GitHub → Actions → *Deploy (Railway)* → *Run workflow* |
+| Rollback | Railway dashboard → service → Deployments → *Redeploy* versi sebelumnya, atau `git revert` lalu push |
+| Ubah infrastruktur | edit `.railway/railway.ts` → PR (lihat plan) → merge (di-apply otomatis) |
+| Reset data demo | set variable `SEED_DEMO=force` pada `web`, redeploy, lalu kembalikan ke `auto` |
+| Shell database | `npx railway connect postgres` |
 
-Biaya: web + worker + MySQL berjalan terus; perhitungkan pemakaian kredit Railway (worker sangat ringan,
-sebagian besar waktunya tidur).
+## Catatan
 
-### Opsi A — Shared hosting (FTP), sesuai hosting saat ini
+- `railway.json` / `railway.toml` (Config as Code) tidak dipakai: Railway tidak menerimanya untuk service baru
+  dan berhenti membacanya pada 2027-01-01. Penggantinya adalah `.railway/railway.ts`.
+- Railway tidak membaca `.railway/` saat deploy; perubahan infrastruktur hanya berlaku lewat
+  `railway config apply` (dijalankan otomatis oleh pipeline).
+- Biaya: web, worker, dan Postgres berjalan terus; worker sangat ringan karena hampir selalu tidur.
+- Kredensial database hosting lama (byethost) pernah tertulis di kode lokal dan tidak ikut di-commit;
+  tetap disarankan menggantinya bila hosting itu masih aktif.
 
-Catatan: worker butuh proses yang berjalan terus atau cron; shared hosting gratis umumnya tidak mendukung
-keduanya, sehingga data otomatis tidak akan masuk di opsi ini.
+## Pengembangan lanjutan
 
-Variables: `DEPLOY_TARGET=ftp`, `FTP_SERVER_DIR` (mis. `/htdocs/`), `PRODUCTION_URL`, `DEMO_MODE` (opsional).
-Secrets: `FTP_SERVER`, `FTP_USERNAME`, `FTP_PASSWORD`, `DB_HOST`, `DB_USER`, `DB_PASS`, `DB_NAME`.
-
-Workflow menulis `config/env.local.php` dari secrets lalu meng-upload file yang berubah saja.
-Schema/seeder dijalankan manual sekali lewat phpMyAdmin hosting (`database/01_schema.sql`,
-lalu `02_seed.sql` bila ingin data demo).
-
-### Opsi B — VPS dengan Docker (direkomendasikan untuk jangka panjang)
-
-Variables: `DEPLOY_TARGET=vps`, `VPS_APP_DIR`, `PRODUCTION_URL`.
-Secrets: `SSH_HOST`, `SSH_USER`, `SSH_KEY`.
-
-Persiapan server sekali: install Docker, salin `docker-compose.prod.yml`, folder `database/`, dan `.env`
-(isi kredensial kuat, `DEMO_MODE=false` kecuali memang server demo), `docker login ghcr.io` bila package private.
-Deploy = pull image tag `latest` lalu `up -d`. Rollback = ubah tag ke `sha-<commit>` sebelumnya lalu `up -d`.
-
-## Tahap 3 — Pengembangan lanjutan
-
-1. **Keamanan aplikasi** (prioritas tinggi, sebaiknya sebelum production publik):
-   - query masih memakai string interpolasi (`$_POST`, `$_GET['hal']`, cookie `id`) → rawan SQL injection; ganti ke prepared statement;
-   - halaman `modul/admin*.php` hanya cek `$_SESSION['login']`, sehingga user biasa bisa membuka halaman admin; pisahkan session admin;
-   - `registeradmin.php` dapat diakses publik tanpa login;
-   - `tambahan/unduh*.php` tidak memerlukan login.
-2. Tambah static analysis (PHPStan level rendah) dan test PHPUnit untuk `config/function.php`.
-3. Preview environment per PR (Railway PR environments) dengan `DEMO_MODE=true`.
-4. Alert bila worker gagal berturut-turut (mis. cek umur data terbaru > 6 jam di endpoint health).
-5. Backup database terjadwal (cron `mysqldump` di VPS atau scheduled workflow).
-
-## Catatan keamanan
-
-- Kredensial database production lama sebelumnya tertulis langsung di `config/koneksi.php`; kini
-  dipindahkan ke environment/secret dan **tidak ikut di-commit**. Karena kredensial itu pernah tersebar di
-  file lokal, **ganti password database production** sebelum mengaktifkan CD.
-- `ctt.txt` (daftar username/password plaintext) masuk `.gitignore` dan tidak di-push.
+1. Halaman `modul/admin*.php` hanya cek `$_SESSION['login']` (user biasa bisa membuka halaman admin);
+   `registeradmin.php` dan `tambahan/unduh*.php` dapat diakses tanpa login admin.
+2. PR preview environment Railway dengan database terpisah.
+3. Alert bila data terbaru di `/health.php` lebih tua dari 6 jam (worker berhenti).
+4. Backup database terjadwal (fitur backup Postgres Railway).

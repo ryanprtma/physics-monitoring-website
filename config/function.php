@@ -1,15 +1,8 @@
 <?php 
 include "koneksi.php";
-function query($query)
+function query($query, array $params = [])
 {
-	global $koneksi;
-	$result = mysqli_query($koneksi, $query);
-	$rows = [];
-	while( $row = mysqli_fetch_assoc($result))
-	{
-		$rows[] = $row;
-	}
-return $rows;
+	return db_all($query, $params);
 }
 function registrasi($data)
 {
@@ -17,11 +10,10 @@ function registrasi($data)
 	// strtolower berfungsi untuk memaksa huruf besar menjadi huruf kecil
 	// stripslashes berfungsi untuk menghlangkan karakter seperti slash(/) dan sebagainya
 	$username = strtolower(stripslashes($data["username"]));
-	$password = mysqli_real_escape_string($koneksi, $data["password"]);
-	$password2 = mysqli_real_escape_string($koneksi, $data["password2"]);
+	$password = $data["password"];
+	$password2 = $data["password2"];
 	// cek username sudah ada atau belum
-	$result = mysqli_query($koneksi, "SELECT username FROM tbl_user WHERE username = '$username' ");
-	if ( mysqli_fetch_assoc($result) )
+	if ( db_row("SELECT username FROM tbl_user WHERE username = ?", [$username]) )
 	{
 		echo "<script>
 				alert('username sudah terdaftar');
@@ -39,8 +31,7 @@ function registrasi($data)
 	// enkripsi password (mengamankan pasword)
 	$password = password_hash($password, PASSWORD_DEFAULT);
 	// tambahkan userbaru kedalam database
-	mysqli_query($koneksi, "INSERT INTO tbl_user VALUES(NULL, '$username', '$password')");
-	return mysqli_affected_rows($koneksi);
+	return db_exec("INSERT INTO tbl_user (username, password) VALUES (?, ?)", [$username, $password]);
 }
 function registrasi1($data)
 {
@@ -48,11 +39,10 @@ function registrasi1($data)
 	// strtolower berfungsi untuk memaksa huruf besar menjadi huruf kecil
 	// stripslashes berfungsi untuk menghlangkan karakter seperti slash(/) dan sebagainya
 	$username = strtolower(stripslashes($data["username"]));
-	$password = mysqli_real_escape_string($koneksi, $data["password"]);
-	$password2 = mysqli_real_escape_string($koneksi, $data["password2"]);
+	$password = $data["password"];
+	$password2 = $data["password2"];
 	// cek username sudah ada atau belum
-	$result = mysqli_query($koneksi, "SELECT username FROM tbl_useradmin WHERE username = '$username' ");
-	if ( mysqli_fetch_assoc($result) )
+	if ( db_row("SELECT username FROM tbl_useradmin WHERE username = ?", [$username]) )
 	{
 		echo "<script>
 				alert('username sudah terdaftar');
@@ -70,8 +60,7 @@ function registrasi1($data)
 	// enkripsi password (mengamankan pasword)
 	$password = password_hash($password, PASSWORD_DEFAULT);
 	// tambahkan userbaru kedalam database
-	mysqli_query($koneksi, "INSERT INTO tbl_useradmin VALUES(NULL, '$username', '$password')");
-	return mysqli_affected_rows($koneksi);
+	return db_exec("INSERT INTO tbl_useradmin (username, password) VALUES (?, ?)", [$username, $password]);
 }
 function getcsv($no_of_field_names)
 {

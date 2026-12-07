@@ -1,16 +1,66 @@
 <?php
-// Konfigurasi database dibaca dari environment variable / config/env.local.php.
-// Nilai default di bawah dipakai untuk environment Docker lokal (docker-compose.yml).
+// Koneksi PostgreSQL via PDO. Konfigurasi dibaca dari environment variable / config/env.local.php
+// (lihat config/env.php). Nilai default dipakai untuk environment Docker lokal (docker-compose.yml).
 // Jangan menuliskan kredensial production di file ini.
 require_once __DIR__ . '/env.php';
-$server   = env('DB_HOST', 'db');
-$user     = env('DB_USER', 'monitoring');
-$pass     = env('DB_PASS', 'monitoring');
-$database = env('DB_NAME', 'fisika');
-$port     = (int) env('DB_PORT', 3306);
 
-mysqli_report(MYSQLI_REPORT_OFF);
-$koneksi = mysqli_connect($server, $user, $pass, $database, $port)
-    or die('Koneksi database gagal: ' . mysqli_connect_error());
-mysqli_set_charset($koneksi, 'utf8mb4');
+if (!function_exists('db')) {
+    function db(): PDO
+    {
+        static $pdo = null;
+        if ($pdo === null) {
+            $dsn = sprintf(
+                'pgsql:host=%s;port=%d;dbname=%s',
+                env('DB_HOST', 'db'),
+                (int) env('DB_PORT', 5432),
+                env('DB_NAME', 'fisika')
+            );
+            try {
+                $pdo = new PDO($dsn, env('DB_USER', 'monitoring'), env('DB_PASS', 'monitoring'), [
+                    PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
+                    PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+                ]);
+                $pdo->exec("SET TIME ZONE 'Asia/Jakarta'");
+            } catch (PDOException $e) {
+                http_response_code(500);
+                die('Koneksi database gagal.');
+            }
+        }
+        return $pdo;
+    }
+
+    /** Jalankan query ber-parameter (prepared statement). */
+    function db_query(string $sql, array $params = []): PDOStatement
+    {
+        $stmt = db()->prepare($sql);
+        $stmt->execute($params);
+        return $stmt;
+    }
+
+    /** @return array<int, array<string, mixed>> semua baris */
+    function db_all(string $sql, array $params = []): array
+    {
+        return db_query($sql, $params)->fetchAll();
+    }
+
+    /** @return array<string, mixed> baris pertama, atau [] bila kosong */
+    function db_row(string $sql, array $params = []): array
+    {
+        return db_query($sql, $params)->fetch() ?: [];
+    }
+
+    /** @return mixed kolom pertama baris pertama */
+    function db_value(string $sql, array $params = [])
+    {
+        return db_query($sql, $params)->fetchColumn();
+    }
+
+    /** @return int jumlah baris yang terpengaruh */
+    function db_exec(string $sql, array $params = []): int
+    {
+        return db_query($sql, $params)->rowCount();
+    }
+}
+
+$koneksi = db();
  ?>

@@ -10,7 +10,7 @@ if( isset($_POST["register1"]) )
 	}
 	else
 	{
-		echo mysqli_error($koneksi);
+		echo 'Registrasi gagal.';
 	}
 }
 

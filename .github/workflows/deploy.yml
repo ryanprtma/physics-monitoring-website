@@ -1,12 +1,16 @@
-name: Deploy
+name: Deploy (Railway)
 
-# Berjalan setelah CI di main sukses. Non-aktif sampai repository variable
-# DEPLOY_TARGET di-set ke "railway", "ftp" (shared hosting) atau "vps" (Docker di server).
+# Dipanggil oleh workflow CI setelah semua test hijau di main, atau manual (workflow_dispatch).
+# Urutan: IaC apply -> railway up (web, worker) -> tunggu versi baru live -> smoke test production.
+#
+# Prasyarat (sekali, lihat docs/CICD-PLAN.md):
+#   secret   RAILWAY_TOKEN       project token Railway (environment production)
+#   variable RAILWAY_PUBLIC_URL  mis. https://web-production-xxxx.up.railway.app
 on:
-  workflow_run:
-    workflows: [CI]
-    types: [completed]
-    branches: [main]
+  workflow_call:
+    secrets:
+      RAILWAY_TOKEN:
+        required: false
   workflow_dispatch:
 
 concurrency:
@@ -17,93 +21,79 @@ permissions:
   contents: read
 
 jobs:
-  railway:
-    name: Deploy ke Railway (${{ matrix.service }})
-    if: >-
-      vars.DEPLOY_TARGET == 'railway' &&
-      (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
+  preflight:
+    name: Cek konfigurasi Railway
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        service: [web, worker]
-    environment:
-      name: production
-      url: ${{ vars.PRODUCTION_URL }}
+    outputs:
+      enabled: ${{ steps.check.outputs.enabled }}
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
-      - name: Install Railway CLI
-        run: npm install -g @railway/cli
-      - name: railway up
+      - id: check
         env:
           RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
-          SERVICE: ${{ matrix.service == 'web' && (vars.RAILWAY_WEB_SERVICE || 'web') || (vars.RAILWAY_WORKER_SERVICE || 'worker') }}
-        run: railway up --service "$SERVICE" --detach
+        run: |
+          if [ -n "$RAILWAY_TOKEN" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::warning title=Deploy dilewati::Secret RAILWAY_TOKEN belum di-set. Jalankan scripts/railway-bootstrap.sh lalu ikuti docs/CICD-PLAN.md."
+          fi
 
-  ftp:
-    name: Deploy ke shared hosting (FTP)
-    if: >-
-      vars.DEPLOY_TARGET == 'ftp' &&
-      (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
+  deploy:
+    name: Railway production
+    needs: preflight
+    if: needs.preflight.outputs.enabled == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     environment:
       name: production
-      url: ${{ vars.PRODUCTION_URL }}
+      url: ${{ vars.RAILWAY_PUBLIC_URL }}
+    env:
+      RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+      PUBLIC_URL: ${{ vars.RAILWAY_PUBLIC_URL }}
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
-      - name: Tulis config/env.local.php dari secrets
-        env:
-          DB_HOST: ${{ secrets.DB_HOST }}
-          DB_USER: ${{ secrets.DB_USER }}
-          DB_PASS: ${{ secrets.DB_PASS }}
-          DB_NAME: ${{ secrets.DB_NAME }}
-          DEMO_MODE: ${{ vars.DEMO_MODE || 'false' }}
-        run: |
-          php -r '
-            $keys = ["DB_HOST","DB_USER","DB_PASS","DB_NAME","DEMO_MODE"];
-            $cfg = [];
-            foreach ($keys as $k) { $cfg[$k] = getenv($k); }
-            file_put_contents("config/env.local.php", "<?php\nreturn " . var_export($cfg, true) . ";\n");
-          '
-      - uses: SamKirkland/FTP-Deploy-Action@v4.3.5
-        with:
-          server: ${{ secrets.FTP_SERVER }}
-          username: ${{ secrets.FTP_USERNAME }}
-          password: ${{ secrets.FTP_PASSWORD }}
-          server-dir: ${{ vars.FTP_SERVER_DIR || '/htdocs/' }}
-          exclude: |
-            **/.git*
-            **/.git*/**
-            .github/**
-            database/**
-            docs/**
-            scripts/**
-            Dockerfile
-            docker-compose.yml
-            .env*
-            ctt.txt
 
-  vps:
-    name: Deploy ke VPS (Docker)
-    if: >-
-      vars.DEPLOY_TARGET == 'vps' &&
-      (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
-    runs-on: ubuntu-latest
-    environment:
-      name: production
-      url: ${{ vars.PRODUCTION_URL }}
-    steps:
-      - uses: appleboy/ssh-action@v1.2.0
+      - uses: actions/setup-node@v4
         with:
-          host: ${{ secrets.SSH_HOST }}
-          username: ${{ secrets.SSH_USER }}
-          key: ${{ secrets.SSH_KEY }}
-          script: |
-            set -e
-            cd ${{ vars.VPS_APP_DIR || '~/physics-monitoring' }}
-            docker compose -f docker-compose.prod.yml pull
-            docker compose -f docker-compose.prod.yml up -d
-            docker image prune -f
+          node-version: 22
+          cache: npm
+
+      - name: Install Railway CLI & SDK IaC
+        run: npm ci
+
+      - name: Terapkan infrastruktur (.railway/railway.ts)
+        # Tanpa --confirm-destructive: perubahan yang menghapus resource akan menggagalkan deploy.
+        run: npx railway config apply --yes
+
+      - name: Tandai versi
+        run: echo "$GITHUB_SHA" > VERSION
+
+      - name: Deploy web
+        run: npx railway up --service web --ci
+
+      - name: Deploy worker
+        run: npx railway up --service worker --ci
+
+      - name: Tunggu versi baru live
+        if: env.PUBLIC_URL != ''
+        run: |
+          for i in $(seq 1 60); do
+            live="$(curl -fsS --max-time 10 "$PUBLIC_URL/health.php" | jq -r .version 2>/dev/null || true)"
+            if [ "$live" = "$GITHUB_SHA" ]; then
+              echo "Versi $GITHUB_SHA sudah live."
+              curl -fsS "$PUBLIC_URL/health.php"
+              exit 0
+            fi
+            echo "Menunggu ($i/60): live=${live:-belum merespons}"
+            sleep 10
+          done
+          echo "::error::Versi baru tidak live dalam 10 menit"
+          exit 1
+
+      - name: Smoke test production
+        if: env.PUBLIC_URL != ''
+        run: BASE_URL="$PUBLIC_URL" ./scripts/smoke-test.sh
+
+      - name: Peringatan URL belum di-set
+        if: env.PUBLIC_URL == ''
+        run: echo "::warning::Variable RAILWAY_PUBLIC_URL belum di-set; verifikasi pasca-deploy dilewati."

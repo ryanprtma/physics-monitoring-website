@@ -47,20 +47,19 @@ if( !isset($_SESSION["login"]))
     </div>
     <div class="table">
         <?php 
-            $tampil = mysqli_query($koneksi, "SELECT * FROM tbl_air WHERE id IN (SELECT MAX(id) FROM tbl_air)");
-            $data = mysqli_fetch_array($tampil);
+            $data = db_row("SELECT * FROM tbl_air ORDER BY id DESC LIMIT 1");
         ?>
         <div class="dua">Inderalaya, Sumatera Selatan</div>
         <div class="satu">Ketinggian Air Hujan (akumulasi 5 jam)</div>
-        <div class="tiga"><?=$data['air'] ?> cm </div>
+        <div class="tiga"><?= htmlspecialchars((string) ($data['air'] ?? '-')) ?> cm </div>
         <table>
         <?php 
         $jumlahdataperhalaman = 20;
-        $jumlahdata = count(query("SELECT * FROM tbl_air ORDER BY id DESC"));
+        $jumlahdata = (int) db_value("SELECT COUNT(*) FROM tbl_air");
         $jumlahhalaman = ceil($jumlahdata/$jumlahdataperhalaman);
-        $halamanaktif = (isset($_GET['hal2'])) ? $_GET['hal2'] : 1;
+        $halamanaktif = max(1, (int) ($_GET['hal'] ?? 1));
         $awaldata = ($jumlahdataperhalaman * $halamanaktif) - $jumlahdataperhalaman;
-        $show = query("SELECT * FROM tbl_air ORDER BY id DESC LIMIT $awaldata, $jumlahdataperhalaman");
+        $show = db_all(sprintf("SELECT * FROM tbl_air ORDER BY id DESC LIMIT %d OFFSET %d", $jumlahdataperhalaman, $awaldata));
         $i= 1 + $awaldata;
         $jumlahlink = 2;
         if($halamanaktif > $jumlahlink)

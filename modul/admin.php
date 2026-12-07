@@ -11,17 +11,17 @@ if(isset($_POST['bsimpan']))
 {
 // simpan data baru
 // simpan data
-    $simpan = mysqli_query($koneksi, "INSERT INTO tbl_suhu
-    VALUES (NULL, '$_POST[tanggal]', 
-                '$_POST[jam]',
-                '$_POST[suhu]')
-            ");
+    try {
+        $simpan = db_exec("INSERT INTO tbl_suhu (tanggal, waktu, suhu) VALUES (?, ?, ?) ON CONFLICT (tanggal, waktu) DO UPDATE SET suhu = EXCLUDED.suhu",
+            [$_POST['tanggal'], $_POST['jam'], $_POST['suhu']]);
+    } catch (PDOException $e) {
+        $simpan = 0; // input tidak valid (mis. tanggal kosong)
+    }
 }
-$nilai = mysqli_query($koneksi, "SELECT * FROM tbl_suhu WHERE id IN (SELECT MAX(id) FROM tbl_suhu)");
-$variabel = mysqli_fetch_array($nilai);
-$vtanggal = $variabel['tanggal'];
-$vjam = $variabel['waktu'];
-$vsuhu = $variabel['suhu'];
+$variabel = db_row("SELECT * FROM tbl_suhu ORDER BY id DESC LIMIT 1");
+$vtanggal = $variabel['tanggal'] ?? '';
+$vjam = $variabel['waktu'] ?? '';
+$vsuhu = $variabel['suhu'] ?? '';
   ?>
 <!DOCTYPE html>
 <html>
@@ -80,20 +80,19 @@ $vsuhu = $variabel['suhu'];
 
     <div class="table">
         <?php 
-            $tampil = mysqli_query($koneksi, "SELECT * FROM tbl_suhu WHERE id IN (SELECT MAX(id) FROM tbl_suhu)");
-            $data = mysqli_fetch_array($tampil);
+            $data = db_row("SELECT * FROM tbl_suhu ORDER BY id DESC LIMIT 1");
         ?>
         <div class="dua">Inderalaya, Sumatera Selatan</div>
         <div class="satu">Temperatur</div>
-        <div class="tiga"><?=$data['suhu'] ?>&deg;C </div>
+        <div class="tiga"><?= htmlspecialchars((string) ($data['suhu'] ?? '-')) ?>&deg;C </div>
         <table>
         <?php 
         $jumlahdataperhalaman = 10;
-        $jumlahdata = count(query("SELECT * FROM tbl_suhu ORDER BY id DESC"));
+        $jumlahdata = (int) db_value("SELECT COUNT(*) FROM tbl_suhu");
         $jumlahhalaman = ceil($jumlahdata/$jumlahdataperhalaman);
-        $halamanaktif = (isset($_GET['hal'])) ? $_GET['hal'] : 1;
+        $halamanaktif = max(1, (int) ($_GET['hal'] ?? 1));
         $awaldata = ($jumlahdataperhalaman * $halamanaktif) - $jumlahdataperhalaman;
-        $show = query("SELECT * FROM tbl_suhu ORDER BY id DESC LIMIT $awaldata, $jumlahdataperhalaman");
+        $show = db_all(sprintf("SELECT * FROM tbl_suhu ORDER BY id DESC LIMIT %d OFFSET %d", $jumlahdataperhalaman, $awaldata));
         $i= 1 + $awaldata;
         $jumlahlink = 2;
         if($halamanaktif > $jumlahlink)

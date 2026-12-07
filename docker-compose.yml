@@ -42,21 +42,21 @@ services:
         condition: service_healthy
 
   db:
-    image: mysql:8.0
+    image: postgres:16-alpine
     environment:
-      MYSQL_DATABASE: ${DB_NAME:-fisika}
-      MYSQL_USER: ${DB_USER:-monitoring}
-      MYSQL_PASSWORD: ${DB_PASS:-monitoring}
-      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASS:-root}
+      POSTGRES_DB: ${DB_NAME:-fisika}
+      POSTGRES_USER: ${DB_USER:-monitoring}
+      POSTGRES_PASSWORD: ${DB_PASS:-monitoring}
       TZ: Asia/Jakarta
+      PGTZ: Asia/Jakarta
     ports:
-      - "${DB_PORT_HOST:-3307}:3306"
+      - "${DB_PORT_HOST:-5433}:5432"
     volumes:
       - ./database/01_schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
       - ./database/02_seed.sql:/docker-entrypoint-initdb.d/02_seed.sql:ro
-      - db_data:/var/lib/mysql
+      - db_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u$$MYSQL_USER -p$$MYSQL_PASSWORD --silent"]
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
       interval: 5s
       timeout: 5s
       retries: 30

@@ -1,42 +1,43 @@
--- Skema database Physics Monitoring (Lab. Oseanografi Fisis & Sains Atmosfir)
-SET NAMES utf8mb4;
+-- Skema database Physics Monitoring (Lab. Oseanografi Fisis & Sains Atmosfir) — PostgreSQL
+-- Aman dijalankan berulang (IF NOT EXISTS).
 
 CREATE TABLE IF NOT EXISTS tbl_user (
-  id       INT UNSIGNED NOT NULL AUTO_INCREMENT,
-  username VARCHAR(100) NOT NULL,
-  password VARCHAR(255) NOT NULL,
-  PRIMARY KEY (id),
-  UNIQUE KEY uq_user_username (username)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+  id       SERIAL PRIMARY KEY,
+  username VARCHAR(100) NOT NULL UNIQUE,
+  password VARCHAR(255) NOT NULL
+);
 
 CREATE TABLE IF NOT EXISTS tbl_useradmin (
-  id       INT UNSIGNED NOT NULL AUTO_INCREMENT,
-  username VARCHAR(100) NOT NULL,
-  password VARCHAR(255) NOT NULL,
-  PRIMARY KEY (id),
-  UNIQUE KEY uq_useradmin_username (username)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+  id       SERIAL PRIMARY KEY,
+  username VARCHAR(100) NOT NULL UNIQUE,
+  password VARCHAR(255) NOT NULL
+);
 
 CREATE TABLE IF NOT EXISTS tbl_suhu (
-  id      INT UNSIGNED NOT NULL AUTO_INCREMENT,
-  tanggal DATE  NOT NULL,
-  waktu   TIME  NOT NULL,
-  suhu    DECIMAL(5,2) NOT NULL COMMENT 'derajat Celcius',
-  PRIMARY KEY (id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+  id      SERIAL PRIMARY KEY,
+  tanggal DATE NOT NULL,
+  waktu   TIME NOT NULL,
+  suhu    NUMERIC(5,2) NOT NULL
+);
+COMMENT ON COLUMN tbl_suhu.suhu IS 'derajat Celcius';
 
 CREATE TABLE IF NOT EXISTS tbl_kelembaban (
-  id         INT UNSIGNED NOT NULL AUTO_INCREMENT,
-  tanggal    DATE  NOT NULL,
-  waktu      TIME  NOT NULL,
-  kelembaban DECIMAL(5,2) NOT NULL COMMENT 'persen RH',
-  PRIMARY KEY (id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+  id         SERIAL PRIMARY KEY,
+  tanggal    DATE NOT NULL,
+  waktu      TIME NOT NULL,
+  kelembaban NUMERIC(5,2) NOT NULL
+);
+COMMENT ON COLUMN tbl_kelembaban.kelembaban IS 'persen RH';
 
 CREATE TABLE IF NOT EXISTS tbl_air (
-  id      INT UNSIGNED NOT NULL AUTO_INCREMENT,
-  tanggal DATE  NOT NULL,
-  waktu   TIME  NOT NULL,
-  air     DECIMAL(6,2) NOT NULL COMMENT 'ketinggian air (cm)',
-  PRIMARY KEY (id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+  id      SERIAL PRIMARY KEY,
+  tanggal DATE NOT NULL,
+  waktu   TIME NOT NULL,
+  air     NUMERIC(6,2) NOT NULL
+);
+COMMENT ON COLUMN tbl_air.air IS 'ketinggian air hujan (cm)';
+
+-- Satu pembacaan per waktu: dipakai worker untuk insert idempotent (ON CONFLICT DO NOTHING).
+CREATE UNIQUE INDEX IF NOT EXISTS uq_suhu_waktu       ON tbl_suhu (tanggal, waktu);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_kelembaban_waktu ON tbl_kelembaban (tanggal, waktu);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_air_waktu        ON tbl_air (tanggal, waktu);

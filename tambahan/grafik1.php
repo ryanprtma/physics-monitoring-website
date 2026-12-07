@@ -7,8 +7,8 @@ if( !isset($_SESSION["login"]))
     header("Location: ../login.php");
     exit;
 }
-$kelembaban      = mysqli_query($koneksi, "SELECT kelembaban FROM tbl_kelembaban ORDER BY id ASC");
-$waktu = mysqli_query($koneksi, "SELECT waktu FROM tbl_kelembaban ORDER BY id ASC");
+$kelembaban = array_column(db_all("SELECT kelembaban FROM tbl_kelembaban ORDER BY id ASC"), 'kelembaban');
+$waktu = array_column(db_all("SELECT waktu FROM tbl_kelembaban ORDER BY id ASC"), 'waktu');
 ?>
 
 <!DOCTYPE html>
@@ -34,7 +34,7 @@ $waktu = mysqli_query($koneksi, "SELECT waktu FROM tbl_kelembaban ORDER BY id AS
         <script  type="text/javascript">
           var ctx = document.getElementById("linechart").getContext("2d");
           var data = {
-                    labels: [<?php while($p = mysqli_fetch_array($waktu)){echo '"'. $p['waktu']. '",';} ?>],
+                    labels: <?= json_encode(array_map('strval', $waktu)) ?>,
                     datasets: [
                           {
                             label: "Kelembaban",
@@ -44,7 +44,7 @@ $waktu = mysqli_query($koneksi, "SELECT waktu FROM tbl_kelembaban ORDER BY id AS
                             borderColor: "#29B0D0",
                             pointHoverBackgroundColor: "#29B0D0",
                             pointHoverBorderColor: "#29B0D0",
-                            data: [<?php while($p = mysqli_fetch_array($kelembaban)){echo '"'. $p['kelembaban'].'",';} ?>]
+                            data: <?= json_encode(array_map('strval', $kelembaban)) ?>
                           }
                           ]
                   };

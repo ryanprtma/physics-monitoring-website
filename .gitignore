@@ -3,3 +3,9 @@
 # berisi kredensial asli dalam plaintext — jangan pernah di-commit
 ctt.txt
 config/env.local.php
+node_modules/
+# .railway/ juga dipakai `railway link` untuk state lokal; hanya file IaC yang di-commit
+.railway/*
+!.railway/railway.ts
+!.railway/tsconfig.json
+# VERSION sengaja TIDAK di-ignore: CI menulisnya sebelum `railway up` (yang menghormati .gitignore)

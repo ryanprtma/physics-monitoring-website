@@ -7,11 +7,10 @@ if( isset($_POST["login1"]) )
 {
   $username = $_POST["username"];
   $password = $_POST["password"];
-  $result = mysqli_query($koneksi, "SELECT * FROM tbl_useradmin WHERE username = '$username' ");
-  if( mysqli_num_rows($result) === 1)
+  $row = db_row("SELECT * FROM tbl_useradmin WHERE username = ?", [$username]);
+  if( $row )
   {
     // cek password
-    $row = mysqli_fetch_assoc($result);
     if ( password_verify($password, $row["password"]) )
     {
       // set session

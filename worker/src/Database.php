@@ -3,37 +3,31 @@ require_once __DIR__ . '/../../config/env.php';
 
 final class Database
 {
-    private mysqli $db;
+    private PDO $db;
 
     public function __construct()
     {
-        mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
-        $this->db = new mysqli(
-            env('DB_HOST', 'db'),
-            env('DB_USER', 'monitoring'),
-            env('DB_PASS', 'monitoring'),
-            env('DB_NAME', 'fisika'),
-            (int) env('DB_PORT', 3306)
-        );
-        $this->db->set_charset('utf8mb4');
+        $dsn = sprintf('pgsql:host=%s;port=%d;dbname=%s',
+            env('DB_HOST', 'db'), (int) env('DB_PORT', 5432), env('DB_NAME', 'fisika'));
+        $this->db = new PDO($dsn, env('DB_USER', 'monitoring'), env('DB_PASS', 'monitoring'), [
+            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+        ]);
+        $this->db->exec("SET TIME ZONE 'Asia/Jakarta'");
     }
 
     /**
-     * Simpan satu pembacaan. Idempotent: pembacaan dengan tanggal + waktu yang sama tidak diduplikasi.
+     * Simpan satu pembacaan. Idempotent: pembacaan dengan tanggal + waktu yang sama tidak diduplikasi
+     * (unique index uq_*_waktu + ON CONFLICT DO NOTHING).
      * @return bool true bila baris baru disimpan
      */
     public function insertReading(string $table, string $column, string $tanggal, string $waktu, float $value): bool
     {
         // $table dan $column berasal dari kelas modul (konstanta), bukan input pengguna.
-        $check = $this->db->prepare("SELECT 1 FROM `$table` WHERE tanggal = ? AND waktu = ? LIMIT 1");
-        $check->bind_param('ss', $tanggal, $waktu);
-        $check->execute();
-        if ($check->get_result()->num_rows > 0) {
-            return false;
-        }
-        $stmt = $this->db->prepare("INSERT INTO `$table` (tanggal, waktu, `$column`) VALUES (?, ?, ?)");
-        $stmt->bind_param('ssd', $tanggal, $waktu, $value);
-        $stmt->execute();
-        return true;
+        $stmt = $this->db->prepare(
+            "INSERT INTO \"$table\" (tanggal, waktu, \"$column\") VALUES (?, ?, ?)
+             ON CONFLICT (tanggal, waktu) DO NOTHING"
+        );
+        $stmt->execute([$tanggal, $waktu, $value]);
+        return $stmt->rowCount() === 1;
     }
 }
