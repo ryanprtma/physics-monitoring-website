@@ -14,24 +14,51 @@ function out(string $m): void
     echo '[migrate] ' . $m . PHP_EOL;
 }
 
-$dsn = sprintf('pgsql:host=%s;port=%d;dbname=%s',
-    env('DB_HOST', 'db'), (int) env('DB_PORT', 5432), env('DB_NAME', 'fisika'));
+$host   = env('DB_HOST', 'db');
+$port   = (int) env('DB_PORT', 5432);
+$dbName = env('DB_NAME', 'fisika');
+$user   = env('DB_USER', 'monitoring');
+$pass   = env('DB_PASS', 'monitoring');
 
-$db = null;
-for ($i = 1; $i <= 10; $i++) {
-    try {
-        $db = new PDO($dsn, env('DB_USER', 'monitoring'), env('DB_PASS', 'monitoring'),
-            [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
-        break;
-    } catch (PDOException $e) {
-        out("menunggu database ($i/10): " . $e->getMessage());
-        sleep(3);
+/** Koneksi dengan retry (database di Railway Free plan bisa sedang tidur). */
+function connect(string $host, int $port, string $name, string $user, string $pass): PDO
+{
+    $dsn = sprintf('pgsql:host=%s;port=%d;dbname=%s', $host, $port, $name);
+    for ($i = 1; $i <= 10; $i++) {
+        try {
+            return new PDO($dsn, $user, $pass, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+        } catch (PDOException $e) {
+            out("menunggu database $name ($i/10): " . $e->getMessage());
+            sleep(3);
+        }
     }
-}
-if ($db === null) {
-    out('gagal konek database');
+    out("gagal konek database $name");
     exit(1);
 }
+
+// Server Postgres bersama: buat database milik aplikasi bila belum ada.
+// Koneksi awal memakai database bawaan server (PGDATABASE, mis. "railway").
+if (filter_var(env('DB_CREATE_DATABASE', 'false'), FILTER_VALIDATE_BOOLEAN)) {
+    $maintenance = getenv('PGDATABASE') ?: 'postgres';
+    if ($maintenance !== $dbName) {
+        if (!preg_match('/^[a-z_][a-z0-9_]{0,62}$/', $dbName)) {
+            out("DB_NAME tidak valid: $dbName");
+            exit(1);
+        }
+        $admin  = connect($host, $port, $maintenance, $user, $pass);
+        $exists = $admin->prepare('SELECT 1 FROM pg_database WHERE datname = ?');
+        $exists->execute([$dbName]);
+        if ($exists->fetchColumn()) {
+            out("database $dbName sudah ada");
+        } else {
+            $admin->exec("CREATE DATABASE \"$dbName\"");
+            out("database $dbName dibuat");
+        }
+        $admin = null;
+    }
+}
+
+$db = connect($host, $port, $dbName, $user, $pass);
 
 try {
     // exec() tanpa parameter menjalankan banyak statement sekaligus (PQexec).

@@ -14,7 +14,7 @@ dan Sains Atmosfir, Jurusan Fisika FMIPA Universitas Sriwijaya (Inderalaya, Suma
 | Export     | CSV via `tambahan/unduh*.php` |
 | Worker     | PHP CLI scheduler (`worker/`) — data cuaca Open-Meteo tiap 5 jam |
 | Runtime    | Docker: `php:8.3-apache` + `postgres:16` (docker-compose) |
-| Hosting    | Railway — service `web`, `worker`, `postgres`, didefinisikan di `.railway/railway.ts` (IaC) |
+| Hosting    | Railway (Free plan) — service `physics-monitoring` di project bersama, Postgres bersama dengan database terpisah, didefinisikan di `.railway/railway.ts` (IaC, named partial) |
 | CI/CD      | GitHub Actions — lint, secret scan, e2e Docker, typecheck IaC → apply IaC → deploy → smoke test production |
 
 ## Struktur
@@ -23,6 +23,7 @@ dan Sains Atmosfir, Jurusan Fisika FMIPA Universitas Sriwijaya (Inderalaya, Suma
 index.php, login.php, register.php     halaman publik + login user
 admin.php, registeradmin.php           login & registrasi admin
 health.php                             health check (DB, versi commit, data terbaru)
+cron.php                               pemicu fetch data via HTTP (dipakai jadwal GitHub Actions di Railway)
 modul/suhu|kelembaban|air.php          dashboard monitoring (user)
 modul/admin|admin1|admin2.php          input data sensor (admin)
 tambahan/grafik*.php, unduh*.php       grafik Chart.js & export CSV
@@ -71,9 +72,10 @@ docker compose exec db psql -U monitoring fisika      # shell PostgreSQL
 
 ## Worker pengambil data
 
-Service `worker` mengambil data untuk **Universitas Sriwijaya Indralaya** (-3.2180, 104.6505) dari
-[Open-Meteo](https://open-meteo.com) (gratis, tanpa API key) saat start lalu **setiap 5 jam**,
-satu service per modul:
+Data untuk **Universitas Sriwijaya Indralaya** (-3.2180, 104.6505) diambil dari
+[Open-Meteo](https://open-meteo.com) (gratis, tanpa API key) **setiap 5 jam**, satu service per modul.
+Lokal: service `worker` (scheduler) di docker-compose. Railway (Free plan): workflow GitHub Actions
+`fetch-data.yml` memanggil `POST /cron.php` dengan header `Authorization: Bearer $CRON_TOKEN`.
 
 | Modul | Service | Data | Tabel |
 |-------|---------|------|-------|
@@ -112,5 +114,6 @@ Variabel: `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASS` (atau standar Po
 ## Deploy (Railway) & CI/CD
 
 Lihat [docs/CICD-PLAN.md](docs/CICD-PLAN.md). Ringkasnya: setup sekali dengan
-`./scripts/railway-bootstrap.sh`, set secret `RAILWAY_TOKEN` + variable `RAILWAY_PUBLIC_URL` di GitHub,
-lalu setiap push ke `main` yang lolos CI otomatis ter-deploy dan diverifikasi.
+`./scripts/railway-bootstrap.sh`, set secret `RAILWAY_TOKEN` + `CRON_TOKEN` dan variable
+`RAILWAY_PUBLIC_URL` di GitHub, lalu setiap push ke `main` yang lolos CI otomatis ter-deploy dan
+diverifikasi, dan data diambil otomatis setiap 5 jam.

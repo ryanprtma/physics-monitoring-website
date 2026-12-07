@@ -42,6 +42,18 @@ if "${COMPOSE[@]}" exec -T worker php worker/run.php --module=tidakada >/dev/nul
 fi
 echo "ok  modul tidak dikenal ditolak"
 
+# Endpoint /cron.php (pemicu fetch di Railway Free plan)
+BASE_URL="${BASE_URL:-http://localhost:8080}"
+CRON_TOKEN="${CRON_TOKEN:-local-cron-token}"
+code() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
+[[ "$(code -X POST "$BASE_URL/cron.php")" == 401 ]] || fail "cron.php tanpa token harus 401"
+[[ "$(code -X POST -H 'Authorization: Bearer salah' "$BASE_URL/cron.php")" == 401 ]] || fail "cron.php token salah harus 401"
+[[ "$(code "$BASE_URL/cron.php")" == 405 ]] || fail "cron.php GET harus 405"
+resp="$(curl -s -X POST -H "Authorization: Bearer $CRON_TOKEN" "$BASE_URL/cron.php")"
+grep -q '"status":"ok"' <<<"$resp" || fail "cron.php dengan token gagal: $resp"
+check tbl_suhu suhu 26.90   # tetap 1 baris: idempotent juga lewat HTTP
+echo "ok  cron.php (401 tanpa/salah token, 405 GET, 200 + idempotent dengan token)"
+
 services="$("${COMPOSE[@]}" ps --status running --services)"
 grep -qx worker <<<"$services" || fail "service worker tidak berjalan"
 logs="$("${COMPOSE[@]}" logs worker)"

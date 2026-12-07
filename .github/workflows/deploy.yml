@@ -1,7 +1,9 @@
 name: Deploy (Railway)
 
 # Dipanggil oleh workflow CI setelah semua test hijau di main, atau manual (workflow_dispatch).
-# Urutan: IaC apply -> railway up (web, worker) -> tunggu versi baru live -> smoke test production.
+# Urutan: IaC apply -> railway up (physics-monitoring) -> tunggu versi baru live -> smoke test production.
+# Project Railway "Ryan's Portofolio" dipakai bersama kuantum-api; .railway/railway.ts adalah named
+# partial sehingga apply hanya menyentuh service physics-monitoring.
 #
 # Prasyarat (sekali, lihat docs/CICD-PLAN.md):
 #   secret   RAILWAY_TOKEN       project token Railway (environment production)
@@ -68,11 +70,9 @@ jobs:
       - name: Tandai versi
         run: echo "$GITHUB_SHA" > VERSION
 
-      - name: Deploy web
-        run: npx railway up --service web --ci
-
-      - name: Deploy worker
-        run: npx railway up --service worker --ci
+      - name: Deploy service physics-monitoring
+        # Free plan: hanya service web; pengambilan data dijadwalkan oleh fetch-data.yml.
+        run: npx railway up --service physics-monitoring --ci
 
       - name: Tunggu versi baru live
         if: env.PUBLIC_URL != ''

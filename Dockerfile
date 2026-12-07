@@ -6,7 +6,8 @@ RUN apt-get update \
     && apt-get purge -y --auto-remove libpq-dev \
     && apt-get install -y --no-install-recommends libpq5 \
     && rm -rf /var/lib/apt/lists/* \
-    && a2enmod rewrite \
+    && { a2dismod -f mpm_event mpm_worker 2>/dev/null || true; } \
+    && a2enmod mpm_prefork rewrite \
     && echo "date.timezone=Asia/Jakarta" > /usr/local/etc/php/conf.d/timezone.ini
 
 COPY docker/entrypoint.sh /usr/local/bin/app-entrypoint
