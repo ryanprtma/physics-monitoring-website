@@ -26,7 +26,7 @@ $waktu = mysqli_query($koneksi, "SELECT waktu FROM tbl_air ORDER BY id ASC");
   </head>
   <body>
     <center>
-      <h2>Grafik Hasil Pengukuran Ketinggian Air</h2>
+      <h2>Grafik Ketinggian Air Hujan (cm, akumulasi 5 jam)</h2>
       <div style="width: 80%; height: 250px;">
           <canvas id="linechart"></canvas>
       </div>

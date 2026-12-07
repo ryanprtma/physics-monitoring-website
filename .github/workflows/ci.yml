@@ -41,12 +41,22 @@ jobs:
     name: Seeder + smoke test (Docker)
     runs-on: ubuntu-latest
     needs: lint
+    env:
+      # Worker memakai fixture agar CI tidak bergantung pada API eksternal.
+      OPEN_METEO_FIXTURE: /var/www/html/tests/fixtures/open-meteo.json
     steps:
       - uses: actions/checkout@v4
-      - name: Start stack (app + MySQL + seeder)
+      - name: Start stack (app + worker + MySQL + seeder)
         run: docker compose up -d --build --wait
       - name: Smoke test
         run: ./scripts/smoke-test.sh
+      - name: Worker test
+        run: ./scripts/worker-test.sh
+      - name: Migrasi idempotent (jalur Railway)
+        run: |
+          out="$(docker compose exec -T app php database/migrate.php)"
+          echo "$out"
+          grep -q 'seeder dilewati' <<<"$out"
       - name: Logs on failure
         if: failure()
         run: docker compose logs --no-color

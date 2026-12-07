@@ -1,7 +1,7 @@
 name: Deploy
 
 # Berjalan setelah CI di main sukses. Non-aktif sampai repository variable
-# DEPLOY_TARGET di-set ke "ftp" (shared hosting) atau "vps" (Docker di server).
+# DEPLOY_TARGET di-set ke "railway", "ftp" (shared hosting) atau "vps" (Docker di server).
 on:
   workflow_run:
     workflows: [CI]
@@ -17,6 +17,30 @@ permissions:
   contents: read
 
 jobs:
+  railway:
+    name: Deploy ke Railway (${{ matrix.service }})
+    if: >-
+      vars.DEPLOY_TARGET == 'railway' &&
+      (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        service: [web, worker]
+    environment:
+      name: production
+      url: ${{ vars.PRODUCTION_URL }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - name: Install Railway CLI
+        run: npm install -g @railway/cli
+      - name: railway up
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          SERVICE: ${{ matrix.service == 'web' && (vars.RAILWAY_WEB_SERVICE || 'web') || (vars.RAILWAY_WORKER_SERVICE || 'worker') }}
+        run: railway up --service "$SERVICE" --detach
+
   ftp:
     name: Deploy ke shared hosting (FTP)
     if: >-

@@ -3,10 +3,8 @@
 .env
 .DS_Store
 ctt.txt
-database
-docs
-docker-compose.yml
-Dockerfile
 config/env.local.php
+docs
+tests
+docker-compose.yml
 docker-compose.prod.yml
-scripts

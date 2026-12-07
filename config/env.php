@@ -10,9 +10,16 @@ if (!function_exists('env')) {
             $file  = __DIR__ . '/env.local.php';
             $local = is_file($file) ? (array) require $file : [];
         }
-        $value = getenv($key);
-        if ($value !== false && $value !== '') {
-            return $value;
+        // Alias variabel bawaan layanan MySQL Railway, agar DB_* tidak wajib di-set manual.
+        $aliases = [
+            'DB_HOST' => 'MYSQLHOST', 'DB_PORT' => 'MYSQLPORT', 'DB_USER' => 'MYSQLUSER',
+            'DB_PASS' => 'MYSQLPASSWORD', 'DB_NAME' => 'MYSQLDATABASE',
+        ];
+        foreach (array_filter([$key, $aliases[$key] ?? null]) as $name) {
+            $value = getenv($name);
+            if ($value !== false && $value !== '') {
+                return $value;
+            }
         }
         return array_key_exists($key, $local) ? $local[$key] : $default;
     }

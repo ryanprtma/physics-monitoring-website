@@ -85,7 +85,7 @@ $vair = $variabel['air'];
             $data = mysqli_fetch_array($tampil);
         ?>
         <div class="dua">Inderalaya, Sumatera Selatan</div>
-        <div class="satu">Level Ketinggian Air</div>
+        <div class="satu">Ketinggian Air Hujan (akumulasi 5 jam)</div>
         <div class="tiga"><?=$data['air'] ?> cm </div>
         <table>
         <?php 

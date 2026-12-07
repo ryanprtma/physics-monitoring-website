@@ -17,6 +17,30 @@ services:
       db:
         condition: service_healthy
 
+  # Scheduler: ambil data suhu, kelembaban, dan curah hujan (modul air) dari Open-Meteo
+  # untuk Universitas Sriwijaya Indralaya setiap WORKER_INTERVAL_HOURS jam.
+  worker:
+    build: .
+    command: ["php", "worker/scheduler.php"]
+    restart: unless-stopped
+    stop_signal: SIGTERM
+    stop_grace_period: 15s
+    environment:
+      DB_HOST: db
+      DB_NAME: ${DB_NAME:-fisika}
+      DB_USER: ${DB_USER:-monitoring}
+      DB_PASS: ${DB_PASS:-monitoring}
+      WORKER_INTERVAL_HOURS: ${WORKER_INTERVAL_HOURS:-5}
+      WORKER_LATITUDE: ${WORKER_LATITUDE:--3.2180}
+      WORKER_LONGITUDE: ${WORKER_LONGITUDE:-104.6505}
+      # Di-set di CI agar tidak bergantung pada jaringan/API eksternal.
+      OPEN_METEO_FIXTURE: ${OPEN_METEO_FIXTURE:-}
+    volumes:
+      - ./:/var/www/html
+    depends_on:
+      db:
+        condition: service_healthy
+
   db:
     image: mysql:8.0
     environment:

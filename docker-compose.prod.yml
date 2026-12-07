@@ -18,6 +18,22 @@ services:
       db:
         condition: service_healthy
 
+  worker:
+    image: ghcr.io/ryanprtma/physics-monitoring-website:latest
+    command: ["php", "worker/scheduler.php"]
+    restart: unless-stopped
+    stop_signal: SIGTERM
+    stop_grace_period: 15s
+    environment:
+      DB_HOST: db
+      DB_NAME: ${DB_NAME}
+      DB_USER: ${DB_USER}
+      DB_PASS: ${DB_PASS}
+      WORKER_INTERVAL_HOURS: ${WORKER_INTERVAL_HOURS:-5}
+    depends_on:
+      db:
+        condition: service_healthy
+
   db:
     image: mysql:8.0
     restart: unless-stopped

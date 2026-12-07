@@ -1,0 +1,13 @@
+{
+  "$schema": "https://railway.com/railway.schema.json",
+  "build": {
+    "builder": "DOCKERFILE",
+    "dockerfilePath": "Dockerfile",
+    "watchPatterns": ["worker/**", "config/**", "Dockerfile", "docker/**"]
+  },
+  "deploy": {
+    "startCommand": "php worker/scheduler.php",
+    "restartPolicyType": "ALWAYS",
+    "drainingSeconds": 15
+  }
+}
