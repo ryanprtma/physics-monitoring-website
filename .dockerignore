@@ -1,0 +1,12 @@
+.git
+.github
+.env
+.DS_Store
+ctt.txt
+database
+docs
+docker-compose.yml
+Dockerfile
+config/env.local.php
+docker-compose.prod.yml
+scripts

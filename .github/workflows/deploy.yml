@@ -1,0 +1,85 @@
+name: Deploy
+
+# Berjalan setelah CI di main sukses. Non-aktif sampai repository variable
+# DEPLOY_TARGET di-set ke "ftp" (shared hosting) atau "vps" (Docker di server).
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  ftp:
+    name: Deploy ke shared hosting (FTP)
+    if: >-
+      vars.DEPLOY_TARGET == 'ftp' &&
+      (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: ${{ vars.PRODUCTION_URL }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - name: Tulis config/env.local.php dari secrets
+        env:
+          DB_HOST: ${{ secrets.DB_HOST }}
+          DB_USER: ${{ secrets.DB_USER }}
+          DB_PASS: ${{ secrets.DB_PASS }}
+          DB_NAME: ${{ secrets.DB_NAME }}
+          DEMO_MODE: ${{ vars.DEMO_MODE || 'false' }}
+        run: |
+          php -r '
+            $keys = ["DB_HOST","DB_USER","DB_PASS","DB_NAME","DEMO_MODE"];
+            $cfg = [];
+            foreach ($keys as $k) { $cfg[$k] = getenv($k); }
+            file_put_contents("config/env.local.php", "<?php\nreturn " . var_export($cfg, true) . ";\n");
+          '
+      - uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          server-dir: ${{ vars.FTP_SERVER_DIR || '/htdocs/' }}
+          exclude: |
+            **/.git*
+            **/.git*/**
+            .github/**
+            database/**
+            docs/**
+            scripts/**
+            Dockerfile
+            docker-compose.yml
+            .env*
+            ctt.txt
+
+  vps:
+    name: Deploy ke VPS (Docker)
+    if: >-
+      vars.DEPLOY_TARGET == 'vps' &&
+      (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: ${{ vars.PRODUCTION_URL }}
+    steps:
+      - uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          key: ${{ secrets.SSH_KEY }}
+          script: |
+            set -e
+            cd ${{ vars.VPS_APP_DIR || '~/physics-monitoring' }}
+            docker compose -f docker-compose.prod.yml pull
+            docker compose -f docker-compose.prod.yml up -d
+            docker image prune -f

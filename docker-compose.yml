@@ -1,0 +1,41 @@
+services:
+  app:
+    build: .
+    ports:
+      - "${APP_PORT:-8080}:80"
+    environment:
+      DB_HOST: db
+      DB_NAME: ${DB_NAME:-fisika}
+      DB_USER: ${DB_USER:-monitoring}
+      DB_PASS: ${DB_PASS:-monitoring}
+      DEMO_MODE: ${DEMO_MODE:-true}
+      DEMO_USERNAME: ${DEMO_USERNAME:-admin}
+      DEMO_PASSWORD: ${DEMO_PASSWORD:-admin123}
+    volumes:
+      - ./:/var/www/html
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: mysql:8.0
+    environment:
+      MYSQL_DATABASE: ${DB_NAME:-fisika}
+      MYSQL_USER: ${DB_USER:-monitoring}
+      MYSQL_PASSWORD: ${DB_PASS:-monitoring}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASS:-root}
+      TZ: Asia/Jakarta
+    ports:
+      - "${DB_PORT_HOST:-3307}:3306"
+    volumes:
+      - ./database/01_schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+      - ./database/02_seed.sql:/docker-entrypoint-initdb.d/02_seed.sql:ro
+      - db_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u$$MYSQL_USER -p$$MYSQL_PASSWORD --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  db_data:

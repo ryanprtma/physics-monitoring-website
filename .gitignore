@@ -1,0 +1,5 @@
+.env
+.DS_Store
+# berisi kredensial asli dalam plaintext — jangan pernah di-commit
+ctt.txt
+config/env.local.php
