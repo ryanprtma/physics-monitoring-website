@@ -1,8 +1,8 @@
 #!/bin/sh
-# Railway (dan platform PaaS lain) menyuntikkan $PORT; Apache default listen di 80.
+# Platform PaaS menyuntikkan $PORT; Apache default listen di 80.
 set -e
 
-# mod_php hanya jalan dengan mpm_prefork. Di Railway, mpm_event bisa ikut aktif saat runtime
+# mod_php hanya jalan dengan mpm_prefork. Di hosting, mpm_event bisa ikut aktif saat runtime
 # (configtest saat build lolos, start gagal: "AH00534: More than one MPM loaded"), jadi
 # dipastikan ulang di sini, tepat sebelum Apache start.
 rm -f /etc/apache2/mods-enabled/mpm_event.* /etc/apache2/mods-enabled/mpm_worker.*

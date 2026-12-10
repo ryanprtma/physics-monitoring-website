@@ -1,11 +1,11 @@
 name: Fetch data (tiap 5 jam)
 
-# Railway Free plan tidak punya cron dan menidurkan service saat idle, jadi jadwal pengambilan data
+# Free plan hosting tidak punya cron dan menidurkan service saat idle, jadi jadwal pengambilan data
 # Open-Meteo (Universitas Sriwijaya Indralaya) dijalankan dari sini: memanggil /cron.php di web,
 # yang sekaligus membangunkan service.
 #
-# Prasyarat: secret CRON_TOKEN (sama dengan variable CRON_TOKEN di service Railway) dan
-# variable RAILWAY_PUBLIC_URL. Bila belum di-set, workflow dilewati dengan peringatan.
+# Prasyarat: secret CRON_TOKEN (sama dengan variable CRON_TOKEN di service hosting) dan
+# variable PUBLIC_URL (fallback: RAILWAY_PUBLIC_URL). Bila belum di-set, workflow dilewati dengan peringatan.
 #
 # Catatan: jadwal GitHub memakai UTC (00,05,10,15,20 UTC = 07,12,17,22,03 WIB); jeda di pergantian
 # hari 4 jam. Jadwal bisa tertunda beberapa menit saat GitHub sibuk.
@@ -28,13 +28,13 @@ jobs:
     timeout-minutes: 10
     env:
       CRON_TOKEN: ${{ secrets.CRON_TOKEN }}
-      PUBLIC_URL: ${{ vars.RAILWAY_PUBLIC_URL }}
+      PUBLIC_URL: ${{ vars.PUBLIC_URL || vars.RAILWAY_PUBLIC_URL }}
     steps:
       - name: Cek konfigurasi
         id: cfg
         run: |
           if [ -z "$CRON_TOKEN" ] || [ -z "$PUBLIC_URL" ]; then
-            echo "::warning title=Fetch dilewati::Secret CRON_TOKEN atau variable RAILWAY_PUBLIC_URL belum di-set."
+            echo "::warning title=Fetch dilewati::Secret CRON_TOKEN atau variable PUBLIC_URL belum di-set."
             echo "enabled=false" >> "$GITHUB_OUTPUT"
           else
             echo "enabled=true" >> "$GITHUB_OUTPUT"

@@ -14,7 +14,7 @@ dan Sains Atmosfir, Jurusan Fisika FMIPA Universitas Sriwijaya (Inderalaya, Suma
 | Export     | CSV via `tambahan/unduh*.php` |
 | Worker     | PHP CLI scheduler (`worker/`) — data cuaca Open-Meteo tiap 5 jam |
 | Runtime    | Docker: `php:8.3-apache` + `postgres:16` (docker-compose) |
-| Hosting    | Railway (Free plan) — service `physics-monitoring` di project bersama, Postgres bersama dengan database terpisah, didefinisikan di `.railway/railway.ts` (IaC, named partial) |
+| Hosting    | PaaS (Free plan) — service `physics-monitoring` di project bersama, Postgres bersama dengan database terpisah, didefinisikan di `.railway/railway.ts` (IaC, named partial) |
 | CI/CD      | GitHub Actions — lint, secret scan, e2e Docker, typecheck IaC → apply IaC → deploy → smoke test production |
 
 ## Struktur
@@ -23,16 +23,16 @@ dan Sains Atmosfir, Jurusan Fisika FMIPA Universitas Sriwijaya (Inderalaya, Suma
 index.php, login.php, register.php     halaman publik + login user
 admin.php, registeradmin.php           login & registrasi admin
 health.php                             health check (DB, versi commit, data terbaru)
-cron.php                               pemicu fetch data via HTTP (dipakai jadwal GitHub Actions di Railway)
+cron.php                               pemicu fetch data via HTTP (dipakai jadwal GitHub Actions di hosting)
 modul/suhu|kelembaban|air.php          dashboard monitoring (user)
 modul/admin|admin1|admin2.php          input data sensor (admin)
 tambahan/grafik*.php, unduh*.php       grafik Chart.js & export CSV
 config/                                koneksi DB (PDO), helper env, mode demo
 database/                              schema, seeder, migrate.php
 worker/                                service pengambil data per modul + scheduler
-scripts/                               smoke test, worker test, bootstrap Railway
-.railway/railway.ts                    infrastruktur Railway (Infrastructure as Code)
-.github/workflows/                     ci.yml (CI/CD) + deploy.yml (deploy Railway)
+scripts/                               smoke test, worker test, bootstrap deploy
+.railway/railway.ts                    infrastruktur hosting (Infrastructure as Code)
+.github/workflows/                     ci.yml (CI/CD) + deploy.yml (deploy production)
 ```
 
 ## Menjalankan lokal
@@ -50,7 +50,7 @@ Buka http://localhost:8080 — saat pertama kali dibuka langsung diarahkan ke fo
 | Login user (`/login.php`) | `admin` | `admin123` |
 | Login admin (`/admin.php`) | `admin` | `admin123` |
 
-Mode demo dikendalikan oleh `DEMO_MODE` (aktif di lokal dan di Railway, karena ini website demo).
+Mode demo dikendalikan oleh `DEMO_MODE` (aktif di lokal dan di production, karena ini website demo).
 
 ## Database & seeder
 
@@ -61,7 +61,7 @@ Seeder berisi:
 - 336 pembacaan per jam (14 hari terakhir hingga jam sekarang) untuk suhu, kelembaban, dan
   ketinggian air hujan, dengan pola harian yang realistis
 
-`php database/migrate.php` (pre-deploy command di Railway): schema selalu dipastikan, seeder hanya bila
+`php database/migrate.php` (pre-deploy command di hosting): schema selalu dipastikan, seeder hanya bila
 database kosong (`SEED_DEMO=auto|force|off`).
 
 ```bash
@@ -74,7 +74,7 @@ docker compose exec db psql -U monitoring fisika      # shell PostgreSQL
 
 Data untuk **Universitas Sriwijaya Indralaya** (-3.2180, 104.6505) diambil dari
 [Open-Meteo](https://open-meteo.com) (gratis, tanpa API key) **setiap 5 jam**, satu service per modul.
-Lokal: service `worker` (scheduler) di docker-compose. Railway (Free plan): workflow GitHub Actions
+Lokal: service `worker` (scheduler) di docker-compose. Production (Free plan): workflow GitHub Actions
 `fetch-data.yml` memanggil `POST /cron.php` dengan header `Authorization: Bearer $CRON_TOKEN`.
 
 | Modul | Service | Data | Tabel |
@@ -101,19 +101,19 @@ Variabel: `WORKER_INTERVAL_HOURS` (default 5), `WORKER_LATITUDE`, `WORKER_LONGIT
 ```bash
 ./scripts/smoke-test.sh     # login demo + semua modul
 ./scripts/worker-test.sh    # worker per modul (pakai fixture, tanpa jaringan)
-npm ci && npm run railway:check   # typecheck .railway/railway.ts
+npm ci && npm run infra:check   # typecheck file IaC
 ```
 
 ## Konfigurasi
 
 Dibaca berurutan dari environment variable → `config/env.local.php` (tidak di-commit) → default Docker lokal.
 Variabel: `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASS` (atau standar PostgreSQL `PGHOST`,
-`PGPORT`, `PGDATABASE`, `PGUSER`, `PGPASSWORD`, yang dipakai di Railway), `DEMO_MODE`, `DEMO_USERNAME`,
+`PGPORT`, `PGDATABASE`, `PGUSER`, `PGPASSWORD`, yang dipakai di hosting), `DEMO_MODE`, `DEMO_USERNAME`,
 `DEMO_PASSWORD`, `SEED_DEMO`.
 
-## Deploy (Railway) & CI/CD
+## Deploy & CI/CD
 
 Lihat [docs/CICD-PLAN.md](docs/CICD-PLAN.md). Ringkasnya: setup sekali dengan
-`./scripts/railway-bootstrap.sh`, set secret `RAILWAY_TOKEN` + `CRON_TOKEN` dan variable
-`RAILWAY_PUBLIC_URL` di GitHub, lalu setiap push ke `main` yang lolos CI otomatis ter-deploy dan
+`./scripts/deploy-bootstrap.sh`, set secret `DEPLOY_TOKEN` + `CRON_TOKEN` dan variable
+`PUBLIC_URL` di GitHub, lalu setiap push ke `main` yang lolos CI otomatis ter-deploy dan
 diverifikasi, dan data diambil otomatis setiap 5 jam.

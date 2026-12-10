@@ -1,5 +1,5 @@
 <?php
-// Health check untuk Railway & verifikasi pasca-deploy di CI.
+// Health check untuk platform hosting & verifikasi pasca-deploy di CI.
 // 200 bila database terjangkau; menampilkan versi commit (file VERSION ditulis oleh CI saat deploy)
 // dan waktu pembacaan terbaru per modul (untuk memantau worker).
 header('Content-Type: application/json');

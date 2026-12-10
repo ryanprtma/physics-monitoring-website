@@ -1,6 +1,6 @@
 <?php
 /**
- * Migrasi database (PostgreSQL). Dipakai sebagai pre-deploy command di Railway dan di CI:
+ * Migrasi database (PostgreSQL). Dipakai sebagai pre-deploy command di hosting dan di CI:
  *  - selalu menjalankan 01_schema.sql (CREATE ... IF NOT EXISTS, aman diulang)
  *  - menjalankan 02_seed.sql hanya bila database masih kosong (SEED_DEMO=auto, default),
  *    selalu bila SEED_DEMO=force, tidak pernah bila SEED_DEMO=off
@@ -20,7 +20,7 @@ $dbName = env('DB_NAME', 'fisika');
 $user   = env('DB_USER', 'monitoring');
 $pass   = env('DB_PASS', 'monitoring');
 
-/** Koneksi dengan retry (database di Railway Free plan bisa sedang tidur). */
+/** Koneksi dengan retry (database di Free plan hosting bisa sedang tidur). */
 function connect(string $host, int $port, string $name, string $user, string $pass): PDO
 {
     $dsn = sprintf('pgsql:host=%s;port=%d;dbname=%s', $host, $port, $name);
@@ -37,7 +37,7 @@ function connect(string $host, int $port, string $name, string $user, string $pa
 }
 
 // Server Postgres bersama: buat database milik aplikasi bila belum ada.
-// Koneksi awal memakai database bawaan server (PGDATABASE, mis. "railway").
+// Koneksi awal memakai database bawaan server (PGDATABASE, database default dari penyedia).
 if (filter_var(env('DB_CREATE_DATABASE', 'false'), FILTER_VALIDATE_BOOLEAN)) {
     $maintenance = getenv('PGDATABASE') ?: 'postgres';
     if ($maintenance !== $dbName) {

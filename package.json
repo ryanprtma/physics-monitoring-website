@@ -1,15 +1,16 @@
 {
   "name": "physics-monitoring-website",
   "private": true,
-  "description": "Tooling untuk Railway Infrastructure as Code (.railway/railway.ts). Aplikasi sendiri berbasis PHP.",
+  "description": "Tooling Infrastructure as Code untuk deploy. Aplikasi sendiri berbasis PHP.",
   "type": "module",
   "engines": {
     "node": ">=22"
   },
   "scripts": {
-    "railway:check": "tsc --noEmit -p .railway",
-    "railway:plan": "railway config plan",
-    "railway:apply": "railway config apply"
+    "infra": "railway",
+    "infra:check": "tsc --noEmit -p .railway",
+    "infra:plan": "railway config plan",
+    "infra:apply": "railway config apply"
   },
   "devDependencies": {
     "@railway/cli": "5.77.2",

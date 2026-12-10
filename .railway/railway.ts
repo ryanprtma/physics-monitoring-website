@@ -1,5 +1,5 @@
 /**
- * Infrastructure as Code untuk Railway — project bersama "Ryan's Portofolio" (Free plan).
+ * Infrastructure as Code untuk hosting — project bersama "Ryan's Portofolio" (Free plan).
  *
  * File ini HANYA mendeklarasikan service website ini. Postgres dan kuantum-api di project yang sama
  * tidak dideklarasikan di sini; Postgres hanya direferensikan lewat variabel `${{Postgres.*}}`.
@@ -9,8 +9,8 @@
  * Free plan: service tidur saat idle dan tidak ada cron, sehingga pengambilan data tiap 5 jam
  * dijalankan oleh GitHub Actions (.github/workflows/fetch-data.yml) yang memanggil /cron.php.
  *
- * Diterapkan oleh GitHub Actions (`railway config apply`) sebelum deploy, atau manual:
- *   npm ci && npx railway config plan && npx railway config apply
+ * Diterapkan oleh GitHub Actions (`npm run infra:apply`) sebelum deploy, atau manual:
+ *   npm ci && npm run infra:plan && npm run infra:apply
  */
 import { defineRailway, preserve, project, service } from "railway/iac";
 
@@ -58,7 +58,7 @@ export default defineRailway(() => {
       WORKER_LATITUDE: "-3.2180",
       WORKER_LONGITUDE: "104.6505",
       WORKER_LOCATION_NAME: "Universitas Sriwijaya Indralaya",
-      // Token rahasia /cron.php: di-set sekali oleh scripts/railway-bootstrap.sh, tidak dikelola di sini.
+      // Token rahasia /cron.php: di-set sekali oleh scripts/deploy-bootstrap.sh, tidak dikelola di sini.
       CRON_TOKEN: preserve(),
     },
   });

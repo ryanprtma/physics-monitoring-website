@@ -16,7 +16,7 @@ ON CONFLICT (username) DO UPDATE SET password = EXCLUDED.password;
 -- Noise deterministik dari hashtext() agar hasil seeder selalu sama.
 TRUNCATE TABLE tbl_suhu, tbl_kelembaban, tbl_air RESTART IDENTITY;
 
--- WIB, agar konsisten walau server memakai UTC (mis. Railway).
+-- WIB, agar konsisten walau server memakai UTC (mis. di hosting).
 SET TIME ZONE 'Asia/Jakarta';
 
 DROP TABLE IF EXISTS seed_jam;

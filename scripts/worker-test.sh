@@ -42,7 +42,7 @@ if "${COMPOSE[@]}" exec -T worker php worker/run.php --module=tidakada >/dev/nul
 fi
 echo "ok  modul tidak dikenal ditolak"
 
-# Endpoint /cron.php (pemicu fetch di Railway Free plan)
+# Endpoint /cron.php (pemicu fetch di Free plan hosting)
 BASE_URL="${BASE_URL:-http://localhost:8080}"
 CRON_TOKEN="${CRON_TOKEN:-local-cron-token}"
 code() { curl -s -o /dev/null -w '%{http_code}' "$@"; }

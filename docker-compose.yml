@@ -11,7 +11,7 @@ services:
       DEMO_MODE: ${DEMO_MODE:-true}
       DEMO_USERNAME: ${DEMO_USERNAME:-admin}
       DEMO_PASSWORD: ${DEMO_PASSWORD:-admin123}
-      # /cron.php (dipakai di Railway Free plan). Lokal: token dummy untuk test.
+      # /cron.php (dipakai di Free plan hosting). Lokal: token dummy untuk test.
       CRON_TOKEN: ${CRON_TOKEN:-local-cron-token}
       OPEN_METEO_FIXTURE: ${OPEN_METEO_FIXTURE:-}
     volumes:

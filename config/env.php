@@ -10,7 +10,7 @@ if (!function_exists('env')) {
             $file  = __DIR__ . '/env.local.php';
             $local = is_file($file) ? (array) require $file : [];
         }
-        // Alias variabel standar PostgreSQL (dipakai juga oleh layanan Postgres Railway),
+        // Alias variabel standar PostgreSQL (dipakai juga oleh layanan Postgres di hosting),
         // agar DB_* tidak wajib di-set manual.
         $aliases = [
             'DB_HOST' => 'PGHOST', 'DB_PORT' => 'PGPORT', 'DB_USER' => 'PGUSER',

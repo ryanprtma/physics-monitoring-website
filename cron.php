@@ -2,7 +2,7 @@
 /**
  * Pemicu pengambilan data per modul (suhu, kelembaban, air) lewat HTTP.
  *
- * Dipakai di Railway Free plan, yang tidak punya cron dan menidurkan service saat idle:
+ * Dipakai di Free plan hosting, yang tidak punya cron dan menidurkan service saat idle:
  * GitHub Actions (.github/workflows/fetch-data.yml) memanggil endpoint ini setiap 5 jam,
  * sekaligus membangunkan service web.
  *

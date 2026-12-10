@@ -1,16 +1,19 @@
-name: Deploy (Railway)
+name: Deploy
 
 # Dipanggil oleh workflow CI setelah semua test hijau di main, atau manual (workflow_dispatch).
-# Urutan: IaC apply -> railway up (physics-monitoring) -> tunggu versi baru live -> smoke test production.
-# Project Railway "Ryan's Portofolio" dipakai bersama kuantum-api; .railway/railway.ts adalah named
+# Urutan: IaC apply -> deploy (physics-monitoring) -> tunggu versi baru live -> smoke test production.
+# Project hosting "Ryan's Portofolio" dipakai bersama kuantum-api; file IaC adalah named
 # partial sehingga apply hanya menyentuh service physics-monitoring.
 #
 # Prasyarat (sekali, lihat docs/CICD-PLAN.md):
-#   secret   RAILWAY_TOKEN       project token Railway (environment production)
-#   variable RAILWAY_PUBLIC_URL  mis. https://web-production-xxxx.up.railway.app
+#   secret   DEPLOY_TOKEN  project token platform hosting (environment production)
+#   variable PUBLIC_URL    URL publik service, mis. https://<domain-service>
+# Nama lama RAILWAY_TOKEN / RAILWAY_PUBLIC_URL masih dibaca sebagai fallback.
 on:
   workflow_call:
     secrets:
+      DEPLOY_TOKEN:
+        required: false
       RAILWAY_TOKEN:
         required: false
   workflow_dispatch:
@@ -24,34 +27,34 @@ permissions:
 
 jobs:
   preflight:
-    name: Cek konfigurasi Railway
+    name: Cek konfigurasi deploy
     runs-on: ubuntu-latest
     outputs:
       enabled: ${{ steps.check.outputs.enabled }}
     steps:
       - id: check
         env:
-          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          RAILWAY_TOKEN: ${{ secrets.DEPLOY_TOKEN || secrets.RAILWAY_TOKEN }}
         run: |
           if [ -n "$RAILWAY_TOKEN" ]; then
             echo "enabled=true" >> "$GITHUB_OUTPUT"
           else
             echo "enabled=false" >> "$GITHUB_OUTPUT"
-            echo "::warning title=Deploy dilewati::Secret RAILWAY_TOKEN belum di-set. Jalankan scripts/railway-bootstrap.sh lalu ikuti docs/CICD-PLAN.md."
+            echo "::warning title=Deploy dilewati::Secret DEPLOY_TOKEN belum di-set. Jalankan scripts/deploy-bootstrap.sh lalu ikuti docs/CICD-PLAN.md."
           fi
 
   deploy:
-    name: Railway production
+    name: Production
     needs: preflight
     if: needs.preflight.outputs.enabled == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment:
       name: production
-      url: ${{ vars.RAILWAY_PUBLIC_URL }}
+      url: ${{ vars.PUBLIC_URL || vars.RAILWAY_PUBLIC_URL }}
     env:
-      RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
-      PUBLIC_URL: ${{ vars.RAILWAY_PUBLIC_URL }}
+      RAILWAY_TOKEN: ${{ secrets.DEPLOY_TOKEN || secrets.RAILWAY_TOKEN }}
+      PUBLIC_URL: ${{ vars.PUBLIC_URL || vars.RAILWAY_PUBLIC_URL }}
     steps:
       - uses: actions/checkout@v4
 
@@ -60,19 +63,19 @@ jobs:
           node-version: 22
           cache: npm
 
-      - name: Install Railway CLI & SDK IaC
+      - name: Install CLI & SDK IaC
         run: npm ci
 
-      - name: Terapkan infrastruktur (.railway/railway.ts)
+      - name: Terapkan infrastruktur (IaC)
         # Tanpa --confirm-destructive: perubahan yang menghapus resource akan menggagalkan deploy.
-        run: npx railway config apply --yes
+        run: npm run infra:apply -- --yes
 
       - name: Tandai versi
         run: echo "$GITHUB_SHA" > VERSION
 
       - name: Deploy service physics-monitoring
         # Free plan: hanya service web; pengambilan data dijadwalkan oleh fetch-data.yml.
-        run: npx railway up --service physics-monitoring --ci
+        run: npm run infra -- up --service physics-monitoring --ci
 
       - name: Tunggu versi baru live
         if: env.PUBLIC_URL != ''
@@ -96,4 +99,4 @@ jobs:
 
       - name: Peringatan URL belum di-set
         if: env.PUBLIC_URL == ''
-        run: echo "::warning::Variable RAILWAY_PUBLIC_URL belum di-set; verifikasi pasca-deploy dilewati."
+        run: echo "::warning::Variable PUBLIC_URL belum di-set; verifikasi pasca-deploy dilewati."
